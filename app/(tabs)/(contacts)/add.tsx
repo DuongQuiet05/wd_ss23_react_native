@@ -3,16 +3,17 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import { useRouter } from "expo-router";
 import React from "react";
 import { useForm } from "react-hook-form";
+import { Alert } from "react-native";
 import * as yup from "yup";
-import ContactForm from "../../../components/ContactForm";
-import { useContactData } from "../../../hooks/useContactData";
-import { ContactFormData, ContactTag } from "../../../types";
 
-// Regex đơn giản cho SĐT Việt Nam
-const phoneRegExp = /^(0|\+84)[3|5|7|8|9|1[2|6|8|9]]+([0-9]{8})$/;
+import ContactForm from "@/components/ContactForm";
+import { useContact } from "@/hooks/contact.hooks";
+import { ContactFormData, ContactTag } from "@/types";
 
-// Định nghĩa schema validation
-const schema = yup.object().shape({
+// 0|+84 + đầu số 3/5/7/8/9 + 8 số
+const phoneRegExp = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
+
+const schema = yup.object({
   name: yup
     .string()
     .required("Tên là bắt buộc")
@@ -21,30 +22,48 @@ const schema = yup.object().shape({
     .string()
     .required("SĐT là bắt buộc")
     .matches(phoneRegExp, "Số điện thoại không hợp lệ"),
-  tag: yup.string().oneOf(Object.values(ContactTag)).required(),
+  tag: yup
+    .mixed<ContactTag>()
+    .oneOf(Object.values(ContactTag), "Tag không hợp lệ")
+    .required("Tag là bắt buộc"),
 });
 
 export default function AddContactScreen() {
   const router = useRouter();
-  const { addContact } = useContactData();
+  const { createContactAsync, creating } = useContact();
+
   const {
     control,
     handleSubmit,
     formState: { errors },
+    reset,
   } = useForm<ContactFormData>({
     resolver: yupResolver(schema),
-    defaultValues: {
-      name: "",
-      phone: "",
-      tag: ContactTag.Friend,
-    },
+    defaultValues: { name: "", phone: "", tag: ContactTag.FRIEND },
+    mode: "onSubmit",
+    reValidateMode: "onChange",
   });
 
-  // Giả lập hàm submit
-  const onSubmit = (data: ContactFormData) => {
-    console.log("Dữ liệu thêm mới (UI-only):", data);
-    addContact(data); // Cập nhật state chung
-    router.back();
+  const onSubmit = async (data: ContactFormData) => {
+    if (creating) return; // tránh double tap
+    const payload: ContactFormData = {
+      name: data.name.trim(),
+      phone: data.phone.trim(),
+      tag: data.tag,
+    };
+
+    try {
+      await createContactAsync(payload);
+      reset();
+      router.back();
+    } catch (err: unknown) {
+      console.error("Create contact error:", err);
+      const msg =
+        err && typeof err === "object" && "message" in err
+          ? String((err as any).message)
+          : "Không tạo được liên hệ. Thử lại nhé.";
+      Alert.alert("Lỗi", msg);
+    }
   };
 
   return (
@@ -52,6 +71,7 @@ export default function AddContactScreen() {
       control={control}
       errors={errors}
       onSubmit={handleSubmit(onSubmit)}
+      submitting={creating} // nếu ContactFormProps chưa có, bỏ dòng này hoặc thêm prop vào ContactFormProps
     />
   );
 }

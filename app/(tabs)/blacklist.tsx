@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
 import React from "react";
 import {
   FlatList,
@@ -9,56 +8,64 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useContactData } from "../../hooks/useContactData";
+
+import { useContact } from "@/hooks/contact.hooks";
 
 export default function BlacklistScreen() {
-  // Sử dụng hook chung
-  const { contacts, toggleBlockStatus } = useContactData();
-
-  // Lọc danh sách bị chặn
-  const blockedContacts = contacts.filter((c) => c.isBlocked);
-
-  // Giả lập refresh khi quay lại tab
-  const [refresh, setRefresh] = React.useState(0);
-  useFocusEffect(
-    React.useCallback(() => {
-      setRefresh((r) => r + 1); // Cập nhật lại state để re-render
-    }, [])
-  );
+  const {
+    blockeds = [],
+    toggleBlock, // mutate: (id:number)
+    isLoadingContacts,
+    isFetchingContacts, // optional: () => void
+  } = useContact();
 
   const handleUnblock = (id: string) => {
-    // Đây là UI-only, ta chỉ gọi hàm từ hook
-    toggleBlockStatus(id);
-    console.log(`Bỏ chặn (UI-only) cho ID: ${id}`);
+    // gọi API toggle để bỏ chặn
+    toggleBlock(Number(id), {
+      onSuccess: () => {
+        // đã invalidate trong hook, không cần làm gì thêm
+      },
+    });
   };
+
+  const renderItem = ({ item }: { item: any }) => (
+    <View style={styles.itemContainer}>
+      <View>
+        <Text style={styles.nameText}>{item.name}</Text>
+        <Text style={styles.phoneText}>{item.phone}</Text>
+      </View>
+      <TouchableOpacity
+        style={styles.unblockButton}
+        onPress={() => handleUnblock(item.id)}
+      >
+        <Text style={styles.unblockButtonText}>Bỏ chặn</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const keyExtractor = (item: any, idx: number) => item.id ?? String(idx);
+
+  const EmptyState = () => (
+    <View style={styles.emptyContainer}>
+      <Ionicons name="shield-outline" size={60} color="#ccc" />
+      <Text style={styles.emptyText}>
+        {isLoadingContacts
+          ? "Đang tải danh sách đen..."
+          : "Danh sách đen trống"}
+      </Text>
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.container}>
-      {blockedContacts.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons name="shield-outline" size={60} color="#ccc" />
-          <Text style={styles.emptyText}>Danh sách đen trống</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={blockedContacts}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <View style={styles.itemContainer}>
-              <View>
-                <Text style={styles.nameText}>{item.name}</Text>
-                <Text style={styles.phoneText}>{item.phone}</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.unblockButton}
-                onPress={() => handleUnblock(item.id)}
-              >
-                <Text style={styles.unblockButtonText}>Bỏ chặn</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        />
-      )}
+      <FlatList
+        data={blockeds}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        ListEmptyComponent={<EmptyState />}
+        refreshing={Boolean(isFetchingContacts)}
+        contentContainerStyle={blockeds.length === 0 ? { flex: 1 } : undefined}
+      />
     </SafeAreaView>
   );
 }

@@ -1,9 +1,13 @@
-// types.ts
 export enum ContactTag {
-  Family = "Gia đình",
-  Friend = "Bạn bè",
-  Colleague = "Đồng nghiệp",
-  Other = "Khác",
+  FAMILY = "FAMILY",
+  FRIEND = "FRIEND",
+  COLLEAGUE = "COLLEAGUE",
+  OTHER = "OTHER",
+}
+
+export enum ContactStatus {
+  CONNECTED = "CONNECTED",
+  BLOCKED = "BLOCKED",
 }
 
 export interface Contact {
@@ -11,17 +15,15 @@ export interface Contact {
   name: string;
   phone: string;
   tag: ContactTag;
-  isBlocked: boolean;
+  status: ContactStatus;
 }
 
-// Dùng cho Form
 export interface ContactFormData {
   name: string;
   phone: string;
   tag: ContactTag;
 }
 
-// Dùng cho SectionList
 export interface ContactSection {
   title: string;
   data: Contact[];

@@ -1,60 +1,69 @@
-// app/(tabs)/(contacts)/[id].tsx
+import { useContact } from "@/hooks/contact.hooks";
+import { ContactStatus } from "@/types";
+import { getTagColor } from "@/utils/contact.display";
 import { useLocalSearchParams } from "expo-router";
-import React, { useEffect, useState } from "react";
-import {
-  Alert,
-  SafeAreaView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from "react-native";
-import { useContactData } from "../../../hooks/useContactData";
-import { ContactTag } from "../../../types";
-
-const getTagColor = (tag: ContactTag) => {
-  switch (tag) {
-    case ContactTag.Family:
-      return "#FF3B30";
-    case ContactTag.Friend:
-      return "#34C759";
-    case ContactTag.Colleague:
-      return "#007AFF";
-    default:
-      return "#8E8E93";
-  }
-};
+import React, { useEffect, useMemo, useState } from "react";
+import { Alert, StyleSheet, Switch, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function ContactDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { contacts, toggleBlockStatus } = useContactData();
+  const numericId = Number(id);
 
-  // Tìm contact từ state chung
-  const contact = contacts.find((p) => p.id === id);
-  const [isBlocked, setIsBlocked] = useState(contact?.isBlocked || false);
+  // Hook tổng và hook detail
+  const { useContactDetail, toggleBlock } = useContact();
+  const {
+    data: contact,
+    isLoading,
+    isFetching,
+    isError,
+    refetch,
+  } = useContactDetail(numericId);
 
-  // Cập nhật state của switch nếu data chung thay đổi
+  const isBlockedFromServer = useMemo(
+    () => (contact ? contact.status === ContactStatus.BLOCKED : false),
+    [contact]
+  );
+  const [isBlocked, setIsBlocked] = useState<boolean>(isBlockedFromServer);
+
+  // Đồng bộ khi server data thay đổi
   useEffect(() => {
-    setIsBlocked(contact?.isBlocked || false);
-  }, [contact]);
+    setIsBlocked(isBlockedFromServer);
+  }, [isBlockedFromServer]);
 
   const onToggleSwitch = () => {
     if (!contact) return;
 
-    // UI-only logic
-    const newState = !isBlocked;
-    setIsBlocked(newState); // Cập nhật UI ngay lập tức
-    toggleBlockStatus(contact.id); // Cập nhật state chung
+    const next = !isBlocked;
+    setIsBlocked(next); // update UI ngay
 
-    Alert.alert(
-      newState ? "Đã chặn" : "Đã bỏ chặn",
-      `${contact.name} đã được ${
-        newState ? "thêm vào" : "xóa khỏi"
-      } danh sách đen.`
-    );
+    toggleBlock(Number(contact.id), {
+      onSuccess: () => {
+        Alert.alert(
+          next ? "Đã chặn" : "Đã bỏ chặn",
+          `${contact.name} đã được ${
+            next ? "thêm vào" : "xóa khỏi"
+          } danh sách đen.`
+        );
+        // dữ liệu list/detail sẽ được invalidate trong hook
+      },
+      onError: () => {
+        // revert UI nếu lỗi
+        setIsBlocked(!next);
+        Alert.alert("Lỗi", "Thao tác không thành công. Vui lòng thử lại.");
+      },
+    });
   };
 
-  if (!contact) {
+  if (isLoading || isFetching) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <Text style={styles.infoText}>Đang tải chi tiết liên hệ...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (isError || !contact) {
     return (
       <SafeAreaView style={styles.container}>
         <Text style={styles.errorText}>Không tìm thấy liên hệ.</Text>
@@ -62,14 +71,18 @@ export default function ContactDetailScreen() {
     );
   }
 
+  const firstChar = (contact.name?.trim?.()?.[0] || "?").toUpperCase();
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{contact.name[0].toUpperCase()}</Text>
+          <Text style={styles.avatarText}>{firstChar}</Text>
         </View>
+
         <Text style={styles.name}>{contact.name}</Text>
         <Text style={styles.phone}>{contact.phone}</Text>
+
         <Text
           style={[
             styles.tag,
@@ -102,7 +115,6 @@ export default function ContactDetailScreen() {
   );
 }
 
-// ... Styles
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "white" },
   content: { padding: 20, alignItems: "center" },
@@ -145,5 +157,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
     width: "100%",
   },
+  infoText: { textAlign: "center", marginTop: 50, fontSize: 16, color: "#666" },
   errorText: { textAlign: "center", marginTop: 50, fontSize: 18, color: "red" },
 });
